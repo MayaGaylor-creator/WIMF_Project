@@ -221,7 +221,7 @@ class WIMFApp:
         ttk.Button(
             toolbar,
             text="Add Item",
-            state="disabled"
+            command=self.show_add_item
         ).pack(side="left", padx=3)
 
         ttk.Button(
@@ -474,6 +474,216 @@ class WIMFApp:
         self.total_products.set(str(len(items)))
         self.low_stock.set(str(low_stock_count))
         self.inventory_value.set(f"${total_value:,.2f}")
+
+    def show_add_item(self):
+        """Display the Add Grocery Item window."""
+
+        window = tk.Toplevel(self.root)
+        window.title("Add Grocery Item")
+        window.geometry("600x650")
+        window.resizable(False, False)
+        window.transient(self.root)
+        window.grab_set()
+
+        frame = ttk.Frame(window, padding=20)
+        frame.pack(fill="both", expand=True)
+        frame.columnconfigure(1, weight=1)
+
+        ttk.Label(
+            frame,
+            text="Add Grocery Item",
+            font=("Segoe UI", 20, "bold")
+        ).grid(
+            row=0, column=0, columnspan=3,
+            pady=(0, 20)
+        )
+
+        # Barcode lookup
+        ttk.Label(
+            frame, text="Barcode:"
+        ).grid(row=1, column=0, sticky="w", pady=5)
+
+        barcode_entry = ttk.Entry(frame)
+        barcode_entry.grid(
+            row=1, column=1, sticky="ew", padx=10
+        )
+
+        entries = {}
+
+        fields = [
+            ("Product Name", "GroceryItem_name"),
+            ("Description", "GroceryItem_desc"),
+            ("Price ($)", "GroceryItem_price"),
+            ("Quantity", "GroceryItem_quantity"),
+            ("Low-Stock Warning", "GroceryItem_warning"),
+            ("Maximum Quantity", "GroceryItem_max"),
+            ("Location", "GroceryItem_location"),
+            ("Stores", "GroceryItem_stores"),
+            ("Package Size", "GroceryItem_size")
+        ]
+
+        for row, (label, key) in enumerate(fields, start=2):
+
+            ttk.Label(
+                frame, text=f"{label}:"
+            ).grid(
+                row=row, column=0,
+                sticky="w", pady=8
+            )
+
+            if key == "GroceryItem_location":
+                entry = ttk.Combobox(
+                    frame,
+                    values=["fridge", "frozen", "pantry"],
+                    state="readonly"
+                )
+                entry.set("fridge")
+
+            else:
+                entry = ttk.Entry(frame)
+
+            entry.grid(
+                row=row, column=1, columnspan=2,
+                sticky="ew", padx=10, pady=5
+            )
+
+            entries[key] = entry
+
+        # Default values
+        entries["GroceryItem_price"].insert(0, "0.00")
+        entries["GroceryItem_quantity"].insert(0, "1")
+        entries["GroceryItem_warning"].insert(0, "1")
+        entries["GroceryItem_max"].insert(0, "5")
+
+
+        def save_item():
+            """Validate and save the grocery item."""
+
+            from wimf.validate import ValidateGroceryItem
+
+            item_data = {
+                key: entry.get().strip()
+                for key, entry in entries.items()
+            }
+
+            try:
+                validated_item = ValidateGroceryItem(item_data)
+
+                if validated_item is None:
+                    messagebox.showerror(
+                        "Validation Error",
+                        "Please check your entries.\n\n"
+                        "Ensure the product name is provided, "
+                        "numeric values are valid, and quantity "
+                        "and warning do not exceed the maximum.",
+                        parent=window
+                    )
+                    return
+
+                self.storage.create_item(validated_item)
+
+            except Exception as error:
+                messagebox.showerror(
+                    "Save Failed",
+                    str(error),
+                    parent=window
+                )
+                return
+
+            messagebox.showinfo(
+                "Success",
+                "Grocery item added successfully!",
+                parent=window
+            )
+
+            window.destroy()
+            self.refresh_inventory()
+
+        def lookup_barcode():
+            """Retrieve product information from Open Food Facts."""
+
+            barcode = barcode_entry.get().strip()
+
+            if not barcode or not barcode.isdigit():
+                messagebox.showwarning(
+                    "Invalid Barcode",
+                    "Please enter a valid numeric barcode.",
+                    parent=window
+                )
+                return
+
+            try:
+                product = self.functions.FetchGroceryItemFromBarcode(
+                    barcode
+                )
+
+                if not product:
+                    messagebox.showwarning(
+                        "Product Not Found",
+                        "No product information was found.\n\n"
+                        "You can enter the product manually.",
+                        parent=window
+                    )
+                    return
+
+                fields_to_fill = [
+                    "GroceryItem_name",
+                    "GroceryItem_size",
+                    "GroceryItem_stores"
+                ]
+
+                for key in fields_to_fill:
+                    value = product.get(key)
+
+                    if value:
+                        entries[key].delete(0, tk.END)
+                        entries[key].insert(0, str(value))
+
+                messagebox.showinfo(
+                    "Product Found",
+                    "Product information retrieved successfully!\n\n"
+                    "Complete the remaining fields before saving.",
+                    parent=window
+                )
+
+            except Exception as error:
+                messagebox.showerror(
+                    "Barcode Lookup Failed",
+                    str(error),
+                    parent=window
+                )
+
+
+
+        # Barcode lookup button
+        ttk.Button(
+            frame,
+            text="Lookup Barcode",
+            command=lookup_barcode
+        ).grid(row=1, column=2)
+
+        # Form buttons
+        button_frame = ttk.Frame(frame)
+        button_frame.grid(
+            row=11, column=0, columnspan=3,
+            pady=20
+        )
+
+        ttk.Button(
+            button_frame,
+            text="Save Item",
+            command=save_item
+        ).pack(side="left", padx=10)
+
+        ttk.Button(
+            button_frame,
+            text="Cancel",
+            command=window.destroy
+        ).pack(side="left", padx=10)
+
+        barcode_entry.focus()
+
+
 
     def export_inventory(self):
         """Export inventory using the original CSV function."""
