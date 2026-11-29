@@ -248,6 +248,37 @@ class WIMFApp:
             command=self.export_inventory
         ).pack(side="left", padx=3)
 
+
+        # Red Exit button style
+        style.configure(
+            "Exit.TButton",
+            background="#b91c1c",
+            foreground="white",
+            font=("Segoe UI", 10, "bold"),
+            padding=(20, 8)
+        )
+
+        style.map(
+            "Exit.TButton",
+            background=[
+                ("pressed", "#7f1d1d"),
+                ("active", "#991b1b")
+            ],
+            foreground=[
+                ("active", "white")
+            ]
+        )
+
+        # Exit button
+        ttk.Button(
+            toolbar,
+            text="Exit",
+            style="Exit.TButton",
+            command=self.exit_application
+        ).pack(side="left", padx=(40, 3))
+
+
+
         # Inventory table
         table_frame = ttk.Frame(self.root)
         table_frame.pack(
@@ -395,11 +426,7 @@ class WIMFApp:
             bg="#e5e7eb"
         ).pack(side="left", padx=15, pady=8)
 
-        ttk.Button(
-            status_frame,
-            text="Exit",
-            command=self.root.destroy
-        ).pack(side="right", padx=10, pady=5)
+
 
         self.refresh_inventory()
 
@@ -682,6 +709,17 @@ class WIMFApp:
         ).pack(side="left", padx=10)
 
         barcode_entry.focus()
+
+
+    def exit_application(self):
+        """Confirm before closing the application."""
+
+        if messagebox.askyesno(
+            "Exit WIMF",
+            "Are you sure you want to exit WIMF?",
+            parent=self.root
+        ):
+            self.root.destroy()
 
 
 
