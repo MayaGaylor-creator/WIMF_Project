@@ -227,7 +227,7 @@ class WIMFApp:
         ttk.Button(
             toolbar,
             text="Edit Item",
-            state="disabled"
+            command=self.show_edit_item
         ).pack(side="left", padx=3)
 
         ttk.Button(
@@ -502,11 +502,62 @@ class WIMFApp:
         self.low_stock.set(str(low_stock_count))
         self.inventory_value.set(f"${total_value:,.2f}")
 
-    def show_add_item(self):
-        """Display the Add Grocery Item window."""
+
+    def show_edit_item(self):
+        """Open the selected grocery item for editing."""
+
+        selected = self.inventory_table.selection()
+
+        if not selected:
+            messagebox.showwarning(
+                "No Item Selected",
+                "Please select a grocery item to edit.",
+                parent=self.root
+            )
+            return
+
+        values = self.inventory_table.item(
+            selected[0], "values"
+        )
+
+        item_id = int(values[0])
+
+        try:
+            item = self.storage.get_item_by_id(item_id)
+
+            if item is None:
+                messagebox.showerror(
+                    "Item Not Found",
+                    "The selected item no longer exists.",
+                    parent=self.root
+                )
+                self.refresh_inventory()
+                return
+
+            self.show_add_item(item)
+
+        except Exception as error:
+            messagebox.showerror(
+                "Edit Failed",
+                str(error),
+                parent=self.root
+            )
+
+
+
+
+    def show_add_item(self, item=None):
+        """Display the Add or Edit Grocery Item window."""
+
+        editing = item is not None
+
+        form_title = (
+            "Edit Grocery Item"
+            if editing else "Add Grocery Item"
+        )
 
         window = tk.Toplevel(self.root)
-        window.title("Add Grocery Item")
+        window.title(form_title)
         window.geometry("600x650")
         window.resizable(False, False)
         window.transient(self.root)
@@ -518,7 +569,7 @@ class WIMFApp:
 
         ttk.Label(
             frame,
-            text="Add Grocery Item",
+            text=form_title,
             font=("Segoe UI", 20, "bold")
         ).grid(
             row=0, column=0, columnspan=3,
@@ -576,17 +627,37 @@ class WIMFApp:
 
             entries[key] = entry
 
-        # Default values
-        entries["GroceryItem_price"].insert(0, "0.00")
-        entries["GroceryItem_quantity"].insert(0, "1")
-        entries["GroceryItem_warning"].insert(0, "1")
-        entries["GroceryItem_max"].insert(0, "5")
+
+        # Populate existing item or use default values
+        if editing:
+            for key, entry in entries.items():
+                value = getattr(item, key, None)
+
+                if key == "GroceryItem_location":
+                    entry.set(str(value or "fridge"))
+                else:
+                    entry.delete(0, tk.END)
+                    entry.insert(
+                        0,
+                        str(value) if value is not None else ""
+                    )
+
+        else:
+            entries["GroceryItem_price"].insert(0, "0.00")
+            entries["GroceryItem_quantity"].insert(0, "1")
+            entries["GroceryItem_warning"].insert(0, "1")
+            entries["GroceryItem_max"].insert(0, "5")
+
+
 
 
         def save_item():
             """Validate and save the grocery item."""
 
-            from wimf.validate import ValidateGroceryItem
+            from wimf.validate import (
+                ValidateGroceryItem,
+                ValidateGroceryItemUpdate
+            )
 
             item_data = {
                 key: entry.get().strip()
@@ -594,7 +665,15 @@ class WIMFApp:
             }
 
             try:
-                validated_item = ValidateGroceryItem(item_data)
+                if editing:
+                    validated_item = ValidateGroceryItemUpdate(
+                        item,
+                        item_data
+                    )
+                else:
+                    validated_item = ValidateGroceryItem(
+                        item_data
+                    )
 
                 if validated_item is None:
                     messagebox.showerror(
@@ -607,7 +686,30 @@ class WIMFApp:
                     )
                     return
 
-                self.storage.create_item(validated_item)
+                if editing:
+                    updated_item = self.storage.update_item(
+                        item.GroceryItem_id,
+                        validated_item
+                    )
+
+                    if updated_item is None:
+                        messagebox.showerror(
+                            "Update Failed",
+                            "The selected item no longer exists.",
+                            parent=window
+                        )
+                        return
+
+                    success_message = (
+                        "Grocery item updated successfully!"
+                    )
+
+                else:
+                    self.storage.create_item(validated_item)
+
+                    success_message = (
+                        "Grocery item added successfully!"
+                    )
 
             except Exception as error:
                 messagebox.showerror(
@@ -619,12 +721,14 @@ class WIMFApp:
 
             messagebox.showinfo(
                 "Success",
-                "Grocery item added successfully!",
+                success_message,
                 parent=window
             )
 
             window.destroy()
             self.refresh_inventory()
+
+
 
         def lookup_barcode():
             """Retrieve product information from Open Food Facts."""
@@ -698,7 +802,7 @@ class WIMFApp:
 
         ttk.Button(
             button_frame,
-            text="Save Item",
+            text="Save Changes" if editing else "Save Item",
             command=save_item
         ).pack(side="left", padx=10)
 
