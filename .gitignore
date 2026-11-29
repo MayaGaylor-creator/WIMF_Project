@@ -21,3 +21,6 @@ Desktop.ini
 
 # Log files
 *.log
+# Generated inventory and report files
+/inventory.csv
+/Reports/
