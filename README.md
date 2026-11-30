@@ -6,6 +6,14 @@ What's in My Fridge (WIMF) is a Python-based grocery inventory management applic
 
 The application allows users to manage household grocery inventory, track quantities, identify low-stock items, and generate shopping lists and inventory reports.
 
+WIMF provides two user interfaces:
+
+- Command-Line Interface (CLI) - Original terminal-based application.
+- Graphical User Interface (GUI) - Desktop application with interactive inventory management and reporting.
+
+Both interfaces use the same MySQL database and shared inventory management functionality.
+
+
 ## Features
 
 - Add grocery items
@@ -17,6 +25,14 @@ The application allows users to manage household grocery inventory, track quanti
 - Generate low-stock reports
 - Generate shopping lists
 - Store grocery information in a MySQL database
+- Barcode lookup using the Open Food Facts API
+- Interactive graphical inventory dashboard
+- Automatic low-stock highlighting
+- Real-time inventory statistics
+- CSV export for inventory and reports
+- Shopping list cost calculations
+- Windows launchers for both CLI and GUI applications
+- Input validation and confirmation dialogs
 
 ## Technologies Used
 
@@ -29,6 +45,8 @@ The application allows users to manage household grocery inventory, track quanti
 - FastAPI
 - Requests
 - Git and GitHub
+- Tkinter (Graphical User Interface)
+- Open Food Facts API
 
 ## Prerequisites
 
@@ -49,6 +67,7 @@ Open PowerShell or a terminal and run:
 ```powershell
 git clone https://github.com/MayaGaylor-creator/WIMF_Project.git
 cd WIMF_Project
+git checkout gui-development
 ```
 
 ### 2. Create a Virtual Environment
@@ -156,6 +175,75 @@ MODIFY COLUMN GroceryItem_name VARCHAR(75) NOT NULL;
 
 ## Running the Application
 
+WIMF can be launched using either the original terminal interface or the graphical desktop interface.
+
+| Interface | Windows Launcher | Terminal Command |
+|-----------|------------------|------------------|
+| Command-Line Interface | WIMF.bat | `python main.py` |
+| Graphical User Interface | WIMF_GUI.bat | `python -m wimf.gui` |
+
+Both Windows launchers automatically use the project's Python virtual environment.
+
+### Graphical User Interface (GUI)
+
+To launch the graphical application, double-click `WIMF_GUI.bat` in Windows File Explorer.
+
+Alternatively, run the following command from the project directory with the virtual environment activated:
+
+```powershell
+python -m wimf.gui
+```
+
+Enter your MySQL username and password in the login window and select **Connect to Database**.
+
+The graphical dashboard provides:
+
+- Total number of grocery products
+- Number of low-stock items
+- Total inventory value
+- Interactive inventory table
+- Add, edit, and delete grocery items
+- Barcode lookup
+- Inventory refresh and CSV export
+- Location-based inventory reports
+- Low-stock reports
+- Shopping list creation and cost estimation
+
+Items at or below their low-stock warning threshold are highlighted in red.
+
+### Barcode Lookup
+
+The application uses the Open Food Facts API to retrieve available grocery product information from a numeric barcode.
+
+An internet connection is required for barcode lookup. If product information is unavailable or incomplete, users can enter the remaining information manually.
+
+### Shopping List
+
+The graphical shopping list allows users to select grocery products, enter planned purchase quantities, and calculate estimated purchase costs.
+
+The application prevents duplicate entries and warns users when a planned purchase would exceed the maximum inventory quantity.
+
+Creating a shopping list does not modify existing inventory quantities in the MySQL database.
+
+Shopping lists are temporary until exported to CSV.
+
+### Generated Reports
+
+| Report | Output File |
+|--------|-------------|
+| Complete Inventory | inventory.csv |
+| Refrigerator Inventory | Reports/InventoryFridge.csv |
+| Freezer Inventory | Reports/InventoryFreezer.csv |
+| Pantry Inventory | Reports/InventoryPantry.csv |
+| Low-Stock Report | Reports/LowStock.csv |
+| Shopping List | Reports/ShoppingList.csv |
+
+The graphical application allows users to view reports on screen and export them to CSV files.
+
+Exporting a report replaces the previous CSV file with the same name.
+
+### Command-Line Interface (CLI)
+
 Ensure that the MySQL server is running and the Python virtual environment is activated.
 
 From the project directory, execute:
@@ -222,6 +310,7 @@ WIMF_Project/
 |   |-- database.py
 |   |-- fetch.py
 |   |-- functions.py
+|   |-- gui.py
 |   |-- menu.py
 |   |-- models.py
 |   |-- reports.py
@@ -234,6 +323,7 @@ WIMF_Project/
 |-- README.md
 |-- requirements.txt
 |-- WIMF.bat
+|-- WIMF_GUI.bat
 ```
 
 ## Troubleshooting
@@ -282,6 +372,8 @@ The following local and generated files are excluded from Git tracking:
 - Environment and credential files
 - Windows system files
 - Log files
+- Generated inventory CSV file (inventory.csv)
+- Generated reports directory (Reports/)
 
 Each user should create their own virtual environment and configure their local MySQL database.
 
