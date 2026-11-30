@@ -425,7 +425,7 @@ class WIMFApp:
         ttk.Button(
             reports_frame,
             text="Shopping List",
-            state="disabled"
+            command=self.show_shopping_list
         ).pack(side="left", padx=5)
 
 
@@ -1336,6 +1336,507 @@ class WIMFApp:
             text="Close",
             command=window.destroy
         ).pack(side="right", padx=10)
+
+
+    def show_shopping_list(self):
+        """Create a shopping list and estimate purchase costs."""
+
+        import csv
+        from pathlib import Path
+        from decimal import Decimal
+
+        try:
+            items = self.storage.get_all_items()
+
+        except Exception as error:
+            messagebox.showerror(
+                "Database Error",
+                str(error),
+                parent=self.root
+            )
+            return
+
+        if not items:
+            messagebox.showwarning(
+                "Inventory Empty",
+                "Add grocery items before creating a shopping list.",
+                parent=self.root
+            )
+            return
+
+        products = {
+            f"{item.GroceryItem_id} - {item.GroceryItem_name}": item
+            for item in items
+        }
+
+        shopping_items = {}
+
+        window = tk.Toplevel(self.root)
+        window.title("Shopping List")
+        window.geometry("1050x600")
+        window.minsize(850, 500)
+        window.transient(self.root)
+        window.grab_set()
+
+        # Header
+        header = tk.Frame(window, bg="#183c35")
+        header.pack(fill="x")
+
+        tk.Label(
+            header,
+            text="Shopping List",
+            font=("Segoe UI", 20, "bold"),
+            bg="#183c35",
+            fg="white"
+        ).pack(anchor="w", padx=20, pady=(12, 0))
+
+        tk.Label(
+            header,
+            text="Plan grocery purchases and estimate costs",
+            bg="#183c35",
+            fg="#d2e8df"
+        ).pack(anchor="w", padx=20, pady=(0, 12))
+
+        # Product selection
+        controls = ttk.LabelFrame(
+            window,
+            text="Add Grocery Item",
+            padding=15
+        )
+        controls.pack(fill="x", padx=15, pady=10)
+
+        ttk.Label(
+            controls,
+            text="Select Product:"
+        ).grid(row=0, column=0, sticky="w", padx=5)
+
+        product_var = tk.StringVar()
+
+        product_box = ttk.Combobox(
+            controls,
+            textvariable=product_var,
+            values=list(products.keys()),
+            state="readonly",
+            width=45
+        )
+        product_box.grid(
+            row=0, column=1,
+            columnspan=3,
+            sticky="ew", padx=5
+        )
+
+        product_details = tk.StringVar()
+
+        ttk.Label(
+            controls,
+            textvariable=product_details,
+            font=("Segoe UI", 11, "bold")
+        ).grid(
+            row=1, column=0,
+            columnspan=4,
+            sticky="w", pady=12
+        )
+
+        ttk.Label(
+            controls,
+            text="Quantity to Buy:"
+        ).grid(row=2, column=0, sticky="w", padx=5)
+
+        quantity_entry = ttk.Entry(controls, width=10)
+        quantity_entry.insert(0, "1")
+        quantity_entry.grid(
+            row=2, column=1,
+            sticky="w", padx=5
+        )
+
+        def update_product_details(event=None):
+            item = products.get(product_var.get())
+
+            if item is None:
+                return
+
+            product_details.set(
+                f"Unit Price: ${item.GroceryItem_price:.2f}"
+                f"     |     Current Quantity: "
+                f"{item.GroceryItem_quantity}"
+                f"     |     Maximum Quantity: "
+                f"{item.GroceryItem_max}"
+            )
+
+        product_box.bind(
+            "<<ComboboxSelected>>",
+            update_product_details
+        )
+
+        # Bottom controls
+        buttons = ttk.Frame(window, padding=10)
+        buttons.pack(side="bottom", fill="x")
+
+        # Grand total
+        grand_total_var = tk.StringVar(
+            value="Grand Total: $0.00"
+        )
+
+        ttk.Label(
+            window,
+            textvariable=grand_total_var,
+            font=("Segoe UI", 18, "bold"),
+            foreground="#183c35"
+        ).pack(side="bottom", pady=10)
+
+        # Shopping list table
+        table_frame = ttk.Frame(window)
+        table_frame.pack(
+            expand=True,
+            fill="both",
+            padx=15,
+            pady=10
+        )
+
+        columns = (
+            "id",
+            "name",
+            "price",
+            "current",
+            "maximum",
+            "purchase",
+            "total"
+        )
+
+        shopping_table = ttk.Treeview(
+            table_frame,
+            columns=columns,
+            show="headings",
+            selectmode="browse",
+            height=6
+        )
+
+        headings = [
+            ("id", "ID", 50),
+            ("name", "Product", 230),
+            ("price", "Unit Price", 100),
+            ("current", "Current Qty", 110),
+            ("maximum", "Maximum Qty", 110),
+            ("purchase", "Quantity to Buy", 120),
+            ("total", "Total Price", 120)
+        ]
+
+        for column, heading, width in headings:
+            shopping_table.heading(
+                column, text=heading
+            )
+            shopping_table.column(
+                column,
+                width=width,
+                minwidth=40,
+                anchor="center"
+            )
+
+        vertical = ttk.Scrollbar(
+            table_frame,
+            orient="vertical",
+            command=shopping_table.yview
+        )
+
+        horizontal = ttk.Scrollbar(
+            table_frame,
+            orient="horizontal",
+            command=shopping_table.xview
+        )
+
+        shopping_table.configure(
+            yscrollcommand=vertical.set,
+            xscrollcommand=horizontal.set
+        )
+
+        table_frame.rowconfigure(0, weight=1)
+        table_frame.columnconfigure(0, weight=1)
+
+        shopping_table.grid(
+            row=0, column=0, sticky="nsew"
+        )
+
+        vertical.grid(
+            row=0, column=1, sticky="ns"
+        )
+
+        horizontal.grid(
+            row=1, column=0, sticky="ew"
+        )
+
+        def refresh_shopping_list():
+            """Refresh the shopping table and grand total."""
+
+            for row in shopping_table.get_children():
+                shopping_table.delete(row)
+
+            grand_total = Decimal("0.00")
+
+            for item in shopping_items.values():
+
+                shopping_table.insert(
+                    "",
+                    "end",
+                    values=(
+                        item["GroceryItem_id"],
+                        item["GroceryItem_name"],
+                        f'${item["Unit Price"]:.2f}',
+                        item["Current Quantity"],
+                        item["Maximum Quantity"],
+                        item["Quantity to Buy"],
+                        f'${item["Total Price"]:.2f}'
+                    )
+                )
+
+                grand_total += item["Total Price"]
+
+            grand_total_var.set(
+                f"Grand Total: ${grand_total:,.2f}"
+            )
+
+        def add_to_list():
+            """Validate and add a planned purchase."""
+
+            item = products.get(product_var.get())
+
+            if item is None:
+                messagebox.showwarning(
+                    "No Product Selected",
+                    "Please select a grocery item.",
+                    parent=window
+                )
+                return
+
+            item_id = item.GroceryItem_id
+
+            if item_id in shopping_items:
+                messagebox.showwarning(
+                    "Duplicate Item",
+                    "This product is already on your shopping list.\n\n"
+                    "Remove it first to change the purchase quantity.",
+                    parent=window
+                )
+                return
+
+            try:
+                purchase_quantity = int(
+                    quantity_entry.get().strip()
+                )
+
+                if purchase_quantity <= 0:
+                    raise ValueError
+
+            except ValueError:
+                messagebox.showwarning(
+                    "Invalid Quantity",
+                    "Enter a whole number greater than zero.",
+                    parent=window
+                )
+                return
+
+            projected_quantity = (
+                item.GroceryItem_quantity
+                + purchase_quantity
+            )
+
+            if projected_quantity > item.GroceryItem_max:
+
+                confirmed = messagebox.askyesno(
+                    "Maximum Quantity Warning",
+                    f"This purchase would bring "
+                    f"{item.GroceryItem_name} to "
+                    f"{projected_quantity} units.\n\n"
+                    f"Maximum quantity: "
+                    f"{item.GroceryItem_max}\n\n"
+                    "Add this purchase anyway?",
+                    icon="warning",
+                    parent=window
+                )
+
+                if not confirmed:
+                    return
+
+            unit_price = Decimal(
+                str(item.GroceryItem_price)
+            )
+
+            shopping_items[item_id] = {
+                "GroceryItem_id": item_id,
+                "GroceryItem_name": item.GroceryItem_name,
+                "Unit Price": unit_price,
+                "Current Quantity": item.GroceryItem_quantity,
+                "Maximum Quantity": item.GroceryItem_max,
+                "Quantity to Buy": purchase_quantity,
+                "Total Price": unit_price * purchase_quantity
+            }
+
+            refresh_shopping_list()
+
+            # Reset purchase quantity for the next item
+            quantity_entry.delete(0, tk.END)
+            quantity_entry.insert(0, "1")
+
+        def remove_from_list():
+            """Remove a selected planned purchase."""
+
+            selected = shopping_table.selection()
+
+            if not selected:
+                messagebox.showwarning(
+                    "No Item Selected",
+                    "Select an item to remove.",
+                    parent=window
+                )
+                return
+
+            values = shopping_table.item(
+                selected[0], "values"
+            )
+
+            item_id = int(values[0])
+
+            shopping_items.pop(item_id, None)
+
+            refresh_shopping_list()
+
+        def clear_list():
+            """Clear all planned purchases."""
+
+            if not shopping_items:
+                return
+
+            if messagebox.askyesno(
+                "Clear Shopping List",
+                "Remove all items from the shopping list?",
+                parent=window
+            ):
+                shopping_items.clear()
+                refresh_shopping_list()
+
+        def export_shopping_list():
+            """Export the shopping list to CSV."""
+
+            if not shopping_items:
+                messagebox.showwarning(
+                    "Shopping List Empty",
+                    "Add at least one item before exporting.",
+                    parent=window
+                )
+                return
+
+            try:
+                report_directory = (
+                    Path(__file__).resolve().parent.parent
+                    / "Reports"
+                )
+
+                report_directory.mkdir(
+                    parents=True,
+                    exist_ok=True
+                )
+
+                output_file = (
+                    report_directory / "ShoppingList.csv"
+                )
+
+                fields = [
+                    "GroceryItem_id",
+                    "GroceryItem_name",
+                    "Unit Price",
+                    "Current Quantity",
+                    "Maximum Quantity",
+                    "Quantity to Buy",
+                    "Total Price"
+                ]
+
+                grand_total = sum(
+                    (
+                        item["Total Price"]
+                        for item in shopping_items.values()
+                    ),
+                    Decimal("0.00")
+                )
+
+                with output_file.open(
+                    "w",
+                    newline="",
+                    encoding="utf-8"
+                ) as file:
+
+                    writer = csv.DictWriter(
+                        file,
+                        fieldnames=fields
+                    )
+
+                    writer.writeheader()
+
+                    for item in shopping_items.values():
+
+                        csv_item = item.copy()
+
+                        csv_item["Unit Price"] = (
+                            f'{item["Unit Price"]:.2f}'
+                        )
+
+                        csv_item["Total Price"] = (
+                            f'{item["Total Price"]:.2f}'
+                        )
+
+                        writer.writerow(csv_item)
+
+                    writer.writerow({
+                        "GroceryItem_name": "GRAND TOTAL",
+                        "Total Price": f"{grand_total:.2f}"
+                    })
+
+                messagebox.showinfo(
+                    "Export Successful",
+                    "Shopping list exported successfully!\n\n"
+                    f"Grand Total: ${grand_total:,.2f}\n\n"
+                    f"Saved to:\n{output_file}",
+                    parent=window
+                )
+
+            except Exception as error:
+                messagebox.showerror(
+                    "Export Failed",
+                    str(error),
+                    parent=window
+                )
+
+        ttk.Button(
+            controls,
+            text="Add to List",
+            command=add_to_list
+        ).grid(row=2, column=2, padx=5)
+
+        ttk.Button(
+            buttons,
+            text="Export Shopping List CSV",
+            command=export_shopping_list
+        ).pack(side="left", padx=5)
+
+        ttk.Button(
+            buttons,
+            text="Remove Selected",
+            command=remove_from_list
+        ).pack(side="left", padx=5)
+
+        ttk.Button(
+            buttons,
+            text="Clear List",
+            command=clear_list
+        ).pack(side="left", padx=5)
+
+        ttk.Button(
+            buttons,
+            text="Close",
+            command=window.destroy
+        ).pack(side="right", padx=5)
+
+        product_box.current(0)
+        update_product_details()
+        refresh_shopping_list()
 
 
 
