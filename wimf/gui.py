@@ -409,16 +409,25 @@ class WIMFApp:
             side="bottom"
         )
 
-        for report in [
-            "Location Reports",
-            "Low-Stock Report",
-            "Shopping List"
-        ]:
-            ttk.Button(
-                reports_frame,
-                text=report,
-                state="disabled"
-            ).pack(side="left", padx=5)
+
+        ttk.Button(
+            reports_frame,
+            text="Location Reports",
+            command=self.show_location_reports
+        ).pack(side="left", padx=5)
+
+        ttk.Button(
+            reports_frame,
+            text="Low-Stock Report",
+            state="disabled"
+        ).pack(side="left", padx=5)
+
+        ttk.Button(
+            reports_frame,
+            text="Shopping List",
+            state="disabled"
+        ).pack(side="left", padx=5)
+
 
         # Status bar
         status_frame = tk.Frame(
@@ -889,6 +898,246 @@ class WIMFApp:
         ).pack(side="left", padx=10)
 
         barcode_entry.focus()
+
+
+    def show_location_reports(self):
+        """Display inventory reports by storage location."""
+
+        from wimf.reports import GenerateLocationReports
+
+        window = tk.Toplevel(self.root)
+        window.title("Location Inventory Reports")
+        window.geometry("1150x500")
+        window.minsize(800, 400)
+        window.transient(self.root)
+        window.grab_set()
+
+        # Header
+        header = tk.Frame(window, bg="#183c35")
+        header.pack(fill="x")
+
+        tk.Label(
+            header,
+            text="Location Inventory Reports",
+            font=("Segoe UI", 20, "bold"),
+            bg="#183c35",
+            fg="white"
+        ).pack(anchor="w", padx=20, pady=(12, 0))
+
+        tk.Label(
+            header,
+            text="View inventory by storage location",
+            bg="#183c35",
+            fg="#d2e8df"
+        ).pack(anchor="w", padx=20, pady=(0, 12))
+
+        # Location selection
+        controls = ttk.Frame(window, padding=10)
+        controls.pack(fill="x")
+
+        location = tk.StringVar(value="fridge")
+
+        for label, value in [
+            ("Fridge", "fridge"),
+            ("Freezer", "frozen"),
+            ("Pantry", "pantry")
+        ]:
+            ttk.Radiobutton(
+                controls,
+                text=label,
+                variable=location,
+                value=value,
+                command=lambda: refresh_report()
+            ).pack(side="left", padx=15)
+
+        # Report statistics
+        summary = tk.StringVar()
+
+        ttk.Label(
+            window,
+            textvariable=summary,
+            font=("Segoe UI", 12, "bold")
+        ).pack(pady=5)
+
+        # Bottom buttons
+        buttons = ttk.Frame(window, padding=10)
+        buttons.pack(side="bottom", fill="x")
+
+        # Report table
+        table_frame = ttk.Frame(window)
+        table_frame.pack(
+            expand=True,
+            fill="both",
+            padx=15,
+            pady=10
+        )
+
+        columns = self.inventory_table["columns"]
+
+        report_table = ttk.Treeview(
+            table_frame,
+            columns=columns,
+            show="headings",
+            height=8
+        )
+
+        for column in columns:
+            report_table.heading(
+                column,
+                text=self.inventory_table.heading(
+                    column, "text"
+                )
+            )
+
+            report_table.column(
+                column,
+                width=self.inventory_table.column(
+                    column, "width"
+                ),
+                minwidth=40,
+                anchor="center"
+            )
+
+        report_table.tag_configure(
+            "low_stock",
+            background="#ffe4e4",
+            foreground="#b91c1c"
+        )
+
+        vertical = ttk.Scrollbar(
+            table_frame,
+            orient="vertical",
+            command=report_table.yview
+        )
+
+        horizontal = ttk.Scrollbar(
+            table_frame,
+            orient="horizontal",
+            command=report_table.xview
+        )
+
+        report_table.configure(
+            yscrollcommand=vertical.set,
+            xscrollcommand=horizontal.set
+        )
+
+        table_frame.rowconfigure(0, weight=1)
+        table_frame.columnconfigure(0, weight=1)
+
+        report_table.grid(
+            row=0, column=0, sticky="nsew"
+        )
+
+        vertical.grid(
+            row=0, column=1, sticky="ns"
+        )
+
+        horizontal.grid(
+            row=1, column=0, sticky="ew"
+        )
+
+        def refresh_report():
+            """Display items for the selected location."""
+
+            try:
+                items = [
+                    item
+                    for item in self.storage.get_all_items()
+                    if item.GroceryItem_location == location.get()
+                ]
+
+            except Exception as error:
+                messagebox.showerror(
+                    "Report Failed",
+                    str(error),
+                    parent=window
+                )
+                return
+
+            for row in report_table.get_children():
+                report_table.delete(row)
+
+            total_value = 0
+
+            location_names = {
+                "fridge": "Fridge",
+                "frozen": "Freezer",
+                "pantry": "Pantry"
+            }
+
+            for item in items:
+                low_stock = (
+                    item.GroceryItem_quantity
+                    <= item.GroceryItem_warning
+                )
+
+                total_value += (
+                    item.GroceryItem_price
+                    * item.GroceryItem_quantity
+                )
+
+                report_table.insert(
+                    "",
+                    "end",
+                    values=(
+                        item.GroceryItem_id,
+                        item.GroceryItem_name,
+                        item.GroceryItem_desc or "",
+                        f"${item.GroceryItem_price:.2f}",
+                        item.GroceryItem_quantity,
+                        item.GroceryItem_warning,
+                        item.GroceryItem_max,
+                        location_names.get(
+                            item.GroceryItem_location,
+                            item.GroceryItem_location
+                        ),
+                        item.GroceryItem_stores or "",
+                        item.GroceryItem_size or "",
+                        "Low Stock" if low_stock else "In Stock"
+                    ),
+                    tags=("low_stock",) if low_stock else ()
+                )
+
+            summary.set(
+                f"Total Products: {len(items)}"
+                f"     |     Inventory Value: ${total_value:,.2f}"
+            )
+
+        def export_reports():
+            """Generate all three location CSV reports."""
+
+            try:
+                directory = GenerateLocationReports()
+
+                messagebox.showinfo(
+                    "Export Successful",
+                    "All three location reports were "
+                    "exported successfully!\n\n"
+                    f"Saved to:\n{directory}",
+                    parent=window
+                )
+
+            except Exception as error:
+                messagebox.showerror(
+                    "Export Failed",
+                    str(error),
+                    parent=window
+                )
+
+        ttk.Button(
+            buttons,
+            text="Export All Location Reports",
+            command=export_reports
+        ).pack(side="left", padx=10)
+
+        ttk.Button(
+            buttons,
+            text="Close",
+            command=window.destroy
+        ).pack(side="right", padx=10)
+
+        refresh_report()
+
 
 
     def exit_application(self):
