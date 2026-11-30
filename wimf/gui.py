@@ -419,7 +419,7 @@ class WIMFApp:
         ttk.Button(
             reports_frame,
             text="Low-Stock Report",
-            state="disabled"
+            command=self.show_low_stock_report
         ).pack(side="left", padx=5)
 
         ttk.Button(
@@ -1137,6 +1137,205 @@ class WIMFApp:
         ).pack(side="right", padx=10)
 
         refresh_report()
+
+
+    def show_low_stock_report(self):
+        """Display grocery items requiring replenishment."""
+
+        from wimf.reports import GenerateLowStockReport
+
+        try:
+            items = [
+                item
+                for item in self.storage.get_all_items()
+                if item.GroceryItem_quantity
+                <= item.GroceryItem_warning
+            ]
+
+        except Exception as error:
+            messagebox.showerror(
+                "Report Failed",
+                str(error),
+                parent=self.root
+            )
+            return
+
+        window = tk.Toplevel(self.root)
+        window.title("Low-Stock Report")
+        window.geometry("900x450")
+        window.minsize(700, 350)
+        window.transient(self.root)
+        window.grab_set()
+
+        # Header
+        header = tk.Frame(window, bg="#183c35")
+        header.pack(fill="x")
+
+        tk.Label(
+            header,
+            text="Low-Stock Report",
+            font=("Segoe UI", 20, "bold"),
+            bg="#183c35",
+            fg="white"
+        ).pack(anchor="w", padx=20, pady=(12, 0))
+
+        tk.Label(
+            header,
+            text="Grocery items requiring replenishment",
+            bg="#183c35",
+            fg="#d2e8df"
+        ).pack(anchor="w", padx=20, pady=(0, 12))
+
+        # Report summary
+        ttk.Label(
+            window,
+            text=f"Items Requiring Replenishment: {len(items)}",
+            font=("Segoe UI", 14, "bold"),
+            foreground="#b91c1c" if items else "#15803d"
+        ).pack(pady=15)
+
+        # Bottom buttons
+        buttons = ttk.Frame(window, padding=10)
+        buttons.pack(side="bottom", fill="x")
+
+        # Report table
+        table_frame = ttk.Frame(window)
+        table_frame.pack(
+            expand=True,
+            fill="both",
+            padx=15,
+            pady=10
+        )
+
+        columns = (
+            "id",
+            "name",
+            "size",
+            "quantity",
+            "warning",
+            "location"
+        )
+
+        report_table = ttk.Treeview(
+            table_frame,
+            columns=columns,
+            show="headings",
+            height=8
+        )
+
+        headings = [
+            ("id", "ID", 50),
+            ("name", "Product", 250),
+            ("size", "Package Size", 120),
+            ("quantity", "Qty", 70),
+            ("warning", "Warning", 90),
+            ("location", "Location", 100)
+        ]
+
+        for column, heading, width in headings:
+            report_table.heading(column, text=heading)
+
+            report_table.column(
+                column,
+                width=width,
+                minwidth=40,
+                anchor="center"
+            )
+
+        report_table.tag_configure(
+            "low_stock",
+            background="#ffe4e4",
+            foreground="#b91c1c"
+        )
+
+        vertical = ttk.Scrollbar(
+            table_frame,
+            orient="vertical",
+            command=report_table.yview
+        )
+
+        horizontal = ttk.Scrollbar(
+            table_frame,
+            orient="horizontal",
+            command=report_table.xview
+        )
+
+        report_table.configure(
+            yscrollcommand=vertical.set,
+            xscrollcommand=horizontal.set
+        )
+
+        table_frame.rowconfigure(0, weight=1)
+        table_frame.columnconfigure(0, weight=1)
+
+        report_table.grid(
+            row=0, column=0, sticky="nsew"
+        )
+
+        vertical.grid(
+            row=0, column=1, sticky="ns"
+        )
+
+        horizontal.grid(
+            row=1, column=0, sticky="ew"
+        )
+
+        location_names = {
+            "fridge": "Fridge",
+            "frozen": "Freezer",
+            "pantry": "Pantry"
+        }
+
+        # Populate low-stock items
+        for item in items:
+            report_table.insert(
+                "",
+                "end",
+                values=(
+                    item.GroceryItem_id,
+                    item.GroceryItem_name,
+                    item.GroceryItem_size or "",
+                    item.GroceryItem_quantity,
+                    item.GroceryItem_warning,
+                    location_names.get(
+                        item.GroceryItem_location,
+                        item.GroceryItem_location
+                    )
+                ),
+                tags=("low_stock",)
+            )
+
+        def export_report():
+            """Export the original low-stock CSV report."""
+
+            try:
+                output_file = GenerateLowStockReport()
+
+                messagebox.showinfo(
+                    "Export Successful",
+                    "Low-stock report exported successfully!\n\n"
+                    f"Saved to:\n{output_file}",
+                    parent=window
+                )
+
+            except Exception as error:
+                messagebox.showerror(
+                    "Export Failed",
+                    str(error),
+                    parent=window
+                )
+
+        ttk.Button(
+            buttons,
+            text="Export Low-Stock CSV",
+            command=export_report
+        ).pack(side="left", padx=10)
+
+        ttk.Button(
+            buttons,
+            text="Close",
+            command=window.destroy
+        ).pack(side="right", padx=10)
 
 
 
