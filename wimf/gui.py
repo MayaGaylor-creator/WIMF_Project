@@ -171,7 +171,7 @@ class WIMFApp:
 
         # Dashboard statistics
         stats_frame = tk.Frame(self.root, bg="#f5f6f8")
-        stats_frame.pack(fill="x", padx=20, pady=15)
+        stats_frame.pack(fill="x", padx=20, pady=10)
 
         self.total_products = tk.StringVar(value="0")
         self.low_stock = tk.StringVar(value="0")
@@ -198,21 +198,27 @@ class WIMFApp:
                 padx=5
             )
 
-            tk.Label(
-                card,
-                text=title,
-                bg="white",
-                fg="#555555",
-                font=("Segoe UI", 11)
-            ).pack(pady=(12, 0))
+
+            content = tk.Frame(card, bg="white")
+            content.pack(expand=True, pady=10)
 
             tk.Label(
-                card,
+                content,
+                text=f"{title}:",
+                bg="white",
+                fg="#555555",
+                font=("Segoe UI", 12)
+            ).pack(side="left", padx=(10, 8))
+
+            tk.Label(
+                content,
                 textvariable=variable,
                 bg="white",
                 fg="#183c35",
-                font=("Segoe UI", 24, "bold")
-            ).pack(pady=(0, 12))
+                font=("Segoe UI", 20, "bold")
+            ).pack(side="left", padx=(0, 10))
+
+
 
         # Inventory toolbar
         toolbar = ttk.Frame(self.root)
@@ -306,7 +312,8 @@ class WIMFApp:
             table_frame,
             columns=columns,
             show="headings",
-            selectmode="browse"
+            selectmode="browse",
+            height=8
         )
 
         headings = [
@@ -397,7 +404,9 @@ class WIMFApp:
         reports_frame.pack(
             fill="x",
             padx=20,
-            pady=10
+            pady=(0, 10),
+            before=table_frame,
+            side="bottom"
         )
 
         for report in [
@@ -417,7 +426,11 @@ class WIMFApp:
             bg="#e5e7eb"
         )
 
-        status_frame.pack(fill="x", side="bottom")
+        status_frame.pack(
+            fill="x",
+            side="bottom",
+            before=reports_frame
+        )
 
         tk.Label(
             status_frame,
