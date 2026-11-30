@@ -1,0 +1,26 @@
+# Python virtual environment
+.venv/
+venv/
+
+# Python cache files
+__pycache__/
+*.pyc
+*.pyo
+
+# PyCharm configuration
+.idea/
+*.iml
+
+# Environment variables and credentials
+.env
+.env.*
+
+# Windows system files
+Thumbs.db
+Desktop.ini
+
+# Log files
+*.log
+# Generated inventory and report files
+/inventory.csv
+/Reports/
