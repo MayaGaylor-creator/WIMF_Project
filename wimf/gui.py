@@ -233,7 +233,7 @@ class WIMFApp:
         ttk.Button(
             toolbar,
             text="Delete Item",
-            state="disabled"
+            command=self.delete_item
         ).pack(side="left", padx=3)
 
         ttk.Button(
@@ -501,6 +501,69 @@ class WIMFApp:
         self.total_products.set(str(len(items)))
         self.low_stock.set(str(low_stock_count))
         self.inventory_value.set(f"${total_value:,.2f}")
+
+
+
+    def delete_item(self):
+        """Delete the selected grocery item."""
+
+        selected = self.inventory_table.selection()
+
+        if not selected:
+            messagebox.showwarning(
+                "No Item Selected",
+                "Please select a grocery item to delete.",
+                parent=self.root
+            )
+            return
+
+        values = self.inventory_table.item(
+            selected[0], "values"
+        )
+
+        item_id = int(values[0])
+        item_name = values[1]
+
+        confirmed = messagebox.askyesno(
+            "Confirm Deletion",
+            f"Are you sure you want to delete "
+            f"'{item_name}'?\n\n"
+            "This action cannot be undone.",
+            icon="warning",
+            parent=self.root
+        )
+
+        if not confirmed:
+            return
+
+        try:
+            deleted = self.storage.delete_item(item_id)
+
+            if not deleted:
+                messagebox.showerror(
+                    "Delete Failed",
+                    "The selected item no longer exists.",
+                    parent=self.root
+                )
+                self.refresh_inventory()
+                return
+
+        except Exception as error:
+            messagebox.showerror(
+                "Delete Failed",
+                str(error),
+                parent=self.root
+            )
+            return
+
+        messagebox.showinfo(
+            "Success",
+            f"'{item_name}' was deleted successfully!",
+            parent=self.root
+        )
+
+        self.refresh_inventory()
+
 
 
     def show_edit_item(self):
